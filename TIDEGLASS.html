@@ -57,6 +57,7 @@ nav{display:flex;gap:8px;margin-top:12px}nav button{flex:1;letter-spacing:.25em}
 .knob{display:flex;flex-direction:column;align-items:center;width:88px;text-align:center;font-size:11px;touch-action:none;cursor:ns-resize;user-select:none}
 .knob span{width:auto;min-height:30px}.knob output{width:auto;color:#ffd58a}
 .knob input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.seg{display:flex;flex-direction:column;gap:1px;height:36px;width:36px}.knob .seg button{flex:1;min-height:0;width:100%;margin:0;padding:0;border:1px solid #2b6a74;background:#0b222b;color:#cfeee8;font-size:9px;line-height:9px;letter-spacing:0;text-shadow:none;cursor:pointer}.knob .seg button.on{background:#7fffd4;color:#06171d;border-color:#7fffd4}
 .dial{width:30px;height:36px;border:1px solid #2b6a74;position:relative;background:linear-gradient(to top,#7fffd4 0,#8fb6ff calc(var(--v)*100%),#17323f 0)}
 .dial::after{content:"";position:absolute;left:-3px;right:-3px;bottom:calc(var(--v)*100% - 1px);height:2px;background:#fff}
 #splash{position:fixed;inset:0;z-index:9;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,#12304a,#02060c 70%);cursor:pointer;transition:opacity .8s}
@@ -731,15 +732,19 @@ const P=[
  ['p3','vol','VOLUME',0,1,.6,.01]
 ];
 P.forEach(([box,k,name,min,max,val,step])=>{
-  const l=document.createElement('label');l.className='knob';
-  l.innerHTML=`<i class="dial"></i><span>${name}</span><input type="range" id="k_${k}" min="${min}" max="${max}" step="${step}"><output></output>`;
+  const sg=k==='ftype';const l=document.createElement(sg?'div':'label');l.className='knob';
+  l.innerHTML=`${sg?'<div class="seg">'+['LP','BP','HP'].map((n,i)=>`<button type="button" data-v="${i}">${n}</button>`).join('')+'</div>':'<i class="dial"></i>'}<span>${name}</span><input type="range" id="k_${k}" min="${min}" max="${max}" step="${step}"><output></output>`;
   $(box).appendChild(l);
   const r=l.querySelector('input');r.value=val;
-  let y0,v0;
-  l.onpointerdown=e=>{e.preventDefault();l.setPointerCapture(e.pointerId);y0=e.clientY;v0=+r.value};
-  l.onpointermove=e=>{if(!l.hasPointerCapture(e.pointerId))return;r.value=v0+(y0-e.clientY)/(e.shiftKey?900:180)*(max-min);r.oninput()};
-  l.ondblclick=()=>{r.value=val;r.oninput()};
-  r.oninput=()=>{l.querySelector('.dial').style.setProperty('--v',(r.value-min)/(max-min));const o=l.querySelector('output');
+  const cyc=k==='lmode'||/^l.t$/.test(k);let y0,v0,mv;
+  if(sg){l.style.cursor='default';l.querySelectorAll('.seg button').forEach(q=>q.onclick=()=>{r.value=q.dataset.v;r.oninput();q.blur()})}
+  else{
+  l.onpointerdown=e=>{e.preventDefault();l.setPointerCapture(e.pointerId);y0=e.clientY;v0=+r.value;mv=0};
+  l.onpointermove=e=>{if(!l.hasPointerCapture(e.pointerId))return;mv=Math.max(mv,Math.abs(y0-e.clientY));r.value=v0+(y0-e.clientY)/(e.shiftKey?900:180)*(max-min);r.oninput()};
+  if(cyc)l.onpointerup=e=>{if(mv<4){r.value=+r.value>=max?min:+r.value+1;r.oninput()}};
+  else l.ondblclick=()=>{r.value=val;r.oninput()};
+  }
+  r.oninput=()=>{if(sg)l.querySelectorAll('.seg button').forEach(q=>q.classList.toggle('on',q.dataset.v===r.value));else l.querySelector('.dial').style.setProperty('--v',(r.value-min)/(max-min));const o=l.querySelector('output');
     o.value=k==='lmode'?['PINGPONG','FORWARD','OFF'][r.value]:k==='ftype'?['LP','BP','HP'][r.value]:/^l.t$/.test(k)?['PITCH','FM','CUT','PAN','RING'][r.value]:r.value;
     send({t:'p',k,v:+r.value});if(k==='loop'){drawEnv(0);drawEnv(1)}if(k==='scan'&&ready&&!node){scanPos=+r.value;drawScan()}if(['fm','fmr','rr'].includes(k)&&ready)drawAllWaves()};
   r.oninput();
